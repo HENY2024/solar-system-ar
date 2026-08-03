@@ -1,0 +1,490 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
+  <title>المجموعة الشمسية بالواقع المعزز</title>
+  <style>
+    :root{
+      --bg:#050817; --panel:rgba(5,10,30,.88); --line:#5fd7ff;
+      --accent:#ffd65c; --text:#fff; --muted:#cbd6ff; --danger:#ff596f;
+    }
+    *{box-sizing:border-box}
+    html,body{margin:0;width:100%;height:100%;overflow:hidden;background:var(--bg);font-family:Tahoma,Arial,sans-serif;color:var(--text)}
+    canvas{display:block}
+    #ui{position:fixed;inset:0;pointer-events:none}
+    button{font:inherit}
+    .topbar{position:absolute;top:12px;right:12px;left:12px;display:flex;gap:8px;justify-content:space-between;align-items:center;pointer-events:auto}
+    .group{display:flex;gap:8px;flex-wrap:wrap}
+    .btn{
+      border:1px solid rgba(255,255,255,.2);color:#fff;background:rgba(11,25,66,.82);
+      padding:10px 14px;border-radius:14px;cursor:pointer;backdrop-filter:blur(8px);
+      box-shadow:0 4px 18px rgba(0,0,0,.25)
+    }
+    .btn:hover{transform:translateY(-1px)}
+    .primary{background:linear-gradient(135deg,#2864ff,#9b48ff)}
+    .danger{background:#85253a}
+    #title{
+      position:absolute;top:70px;right:50%;transform:translateX(50%);
+      font-weight:700;text-align:center;text-shadow:0 3px 14px #000;pointer-events:none
+    }
+    #title small{display:block;color:var(--muted);font-weight:400;margin-top:5px}
+    #planetBar{
+      position:absolute;bottom:10px;right:10px;left:10px;display:flex;gap:8px;overflow-x:auto;
+      padding:8px;background:rgba(1,6,22,.78);border:1px solid rgba(255,255,255,.15);
+      border-radius:18px;backdrop-filter:blur(12px);pointer-events:auto;scrollbar-width:thin
+    }
+    .planet-chip{white-space:nowrap;border:0;border-radius:14px;padding:10px 13px;color:#fff;background:#172755;cursor:pointer}
+    .planet-chip.active{outline:2px solid var(--accent);background:#304e98}
+    #infoPanel{
+      position:absolute;top:50%;right:18px;transform:translateY(-50%);width:min(360px,calc(100vw - 36px));
+      background:var(--panel);border:1px solid rgba(95,215,255,.38);border-radius:20px;padding:18px;
+      box-shadow:0 18px 50px rgba(0,0,0,.5);pointer-events:auto;display:none
+    }
+    #infoPanel h2{margin:0 0 12px;color:var(--accent)}
+    #infoGrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+    .info-item{background:rgba(255,255,255,.06);padding:9px;border-radius:10px}
+    .info-item b{display:block;color:#8de6ff;font-size:.84rem;margin-bottom:4px}
+    #sunLayers{margin-top:12px;display:none}
+    .layer{height:8px;border-radius:8px;margin:5px 0}
+    #quiz{
+      position:absolute;inset:0;background:rgba(0,0,15,.9);display:none;place-items:center;padding:18px;pointer-events:auto
+    }
+    #quizCard{width:min(620px,100%);background:#0c173e;border:1px solid #385ac0;border-radius:24px;padding:22px;text-align:center}
+    #quizOptions{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:18px}
+    .option{padding:14px;border:1px solid #4563b2;border-radius:14px;color:#fff;background:#17295f;cursor:pointer}
+    .option.correct{background:#137b51}
+    .option.wrong{background:#9e2740}
+    #feedback{min-height:30px;margin:12px 0;font-weight:700}
+    #scoreBox{display:none}
+    #starsFx{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+    .spark{position:absolute;font-size:24px;animation:fly 1.3s ease-out forwards}
+    @keyframes fly{from{transform:translate(0,0) scale(.4);opacity:1}to{transform:translate(var(--x),var(--y)) scale(1.5);opacity:0}}
+    #hint{
+      position:absolute;bottom:78px;right:50%;transform:translateX(50%);
+      background:rgba(0,0,0,.45);padding:8px 12px;border-radius:12px;color:#dbe5ff;font-size:.88rem;
+      pointer-events:none;text-align:center
+    }
+    @media(max-width:700px){
+      #title{top:92px;font-size:1rem;width:90%}
+      #infoPanel{top:auto;bottom:82px;right:10px;left:10px;transform:none;width:auto;max-height:54vh;overflow:auto}
+      #quizOptions{grid-template-columns:1fr}
+      .btn{padding:9px 10px;font-size:.86rem}
+      #hint{bottom:82px;width:88%}
+    }
+  </style>
+</head>
+<body>
+  <div id="ui">
+    <div class="topbar">
+      <div class="group">
+        <button id="resetBtn" class="btn">⟲ إعادة الضبط</button>
+        <button id="musicBtn" class="btn">♫ الموسيقى: متوقفة</button>
+        <button id="quizBtn" class="btn primary">ابدأ الاختبار</button>
+      </div>
+      <div id="arSlot"></div>
+    </div>
+
+    <div id="title">
+      المجموعة الشمسية التفاعلية
+      <small>اسحب للدوران • قرّب بإصبعين • اختر جرماً من الشريط</small>
+    </div>
+
+    <div id="infoPanel">
+      <h2 id="infoName"></h2>
+      <div id="infoGrid"></div>
+      <div id="sunLayers">
+        <b>طبقات الشمس:</b>
+        <div class="layer" style="background:#fff4a3"></div>
+        <div class="layer" style="background:#ffd15a"></div>
+        <div class="layer" style="background:#ff9b31"></div>
+        <div class="layer" style="background:#ff5f2d"></div>
+        <small>النواة ← المنطقة الإشعاعية ← منطقة الحمل ← الغلاف الضوئي</small>
+      </div>
+      <div style="display:flex;gap:8px;margin-top:14px">
+        <button id="speakBtn" class="btn primary">🔊 استمع</button>
+        <button id="closeInfo" class="btn danger">إغلاق</button>
+      </div>
+    </div>
+
+    <div id="planetBar"></div>
+    <div id="hint">في وضع الواقع المعزز: حرّك الهاتف لاكتشاف السطح ثم ضع النموذج أمامك.</div>
+    <div id="starsFx"></div>
+
+    <div id="quiz">
+      <div id="quizCard">
+        <div id="quizPlay">
+          <div id="progress"></div>
+          <h2 id="question"></h2>
+          <div id="quizOptions"></div>
+          <div id="feedback"></div>
+          <button id="closeQuiz" class="btn danger">إغلاق الاختبار</button>
+        </div>
+        <div id="scoreBox">
+          <h2>النتيجة النهائية</h2>
+          <div id="scoreText" style="font-size:1.2rem;line-height:2"></div>
+          <div id="rating" style="font-size:2rem;margin:10px"></div>
+          <button id="retryBtn" class="btn primary">إعادة الاختبار</button>
+          <button id="closeScore" class="btn">إغلاق</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/"
+    }
+  }
+  </script>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { ARButton } from 'three/addons/webxr/ARButton.js';
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x020510);
+
+    const camera = new THREE.PerspectiveCamera(55, innerWidth/innerHeight, 0.01, 1500);
+    camera.position.set(0, 28, 58);
+
+    const renderer = new THREE.WebGLRenderer({antialias:true, alpha:true});
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    renderer.setSize(innerWidth, innerHeight);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.xr.enabled = true;
+    renderer.shadowMap.enabled = true;
+    document.body.prepend(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.minDistance = 7;
+    controls.maxDistance = 140;
+    controls.target.set(0,0,0);
+
+    const system = new THREE.Group();
+    scene.add(system);
+
+    scene.add(new THREE.AmbientLight(0x556688, 1.5));
+    const sunLight = new THREE.PointLight(0xffffff, 1800, 400, 1.4);
+    sunLight.position.set(0,0,0);
+    scene.add(sunLight);
+
+    // خلفية النجوم
+    const starGeo = new THREE.BufferGeometry();
+    const starPos = [];
+    for(let i=0;i<3500;i++){
+      const r = 170 + Math.random()*500;
+      const t = Math.random()*Math.PI*2;
+      const p = Math.acos(2*Math.random()-1);
+      starPos.push(r*Math.sin(p)*Math.cos(t), r*Math.cos(p), r*Math.sin(p)*Math.sin(t));
+    }
+    starGeo.setAttribute('position', new THREE.Float32BufferAttribute(starPos,3));
+    const stars = new THREE.Points(starGeo,new THREE.PointsMaterial({color:0xffffff,size:.65,sizeAttenuation:true}));
+    scene.add(stars);
+
+    // مجرة خافتة
+    const galaxyGeo = new THREE.BufferGeometry();
+    const galaxyPos = [];
+    for(let i=0;i<1600;i++){
+      const a=Math.random()*Math.PI*8, r=20+Math.random()*210;
+      galaxyPos.push(Math.cos(a)*r,(Math.random()-.5)*12,Math.sin(a)*r*.38);
+    }
+    galaxyGeo.setAttribute('position',new THREE.Float32BufferAttribute(galaxyPos,3));
+    const galaxy = new THREE.Points(galaxyGeo,new THREE.PointsMaterial({color:0x8d70ff,size:.42,transparent:true,opacity:.22}));
+    galaxy.rotation.x=.55;
+    scene.add(galaxy);
+
+    function glowMaterial(color, emissiveIntensity=.3){
+      return new THREE.MeshStandardMaterial({
+        color, roughness:.72, metalness:.04,
+        emissive:new THREE.Color(color), emissiveIntensity
+      });
+    }
+
+    const data = [
+      {key:'sun',symbol:'☀',name:'الشمس',order:'المركز',diameter:'1,392,700 كم',moons:'—',year:'—',temp:'نحو 5,500°م على السطح',fact:'نجم يمد المجموعة الشمسية بالضوء والحرارة.',size:4.6,dist:0,color:0xffb21a,orbit:0,spin:.002},
+      {key:'mercury',symbol:'☿',name:'عطارد',order:'الأول',diameter:'4,879 كم',moons:'0',year:'88 يوماً أرضياً',temp:'من −180 إلى 430°م',fact:'أقرب كوكب إلى الشمس وأصغر الكواكب.',size:.72,dist:8,color:0x9b8d7a,orbit:.012,spin:.004},
+      {key:'venus',symbol:'♀',name:'الزهرة',order:'الثاني',diameter:'12,104 كم',moons:'0',year:'225 يوماً أرضياً',temp:'نحو 465°م',fact:'أشد الكواكب حرارة بسبب غلافه الجوي الكثيف.',size:1.05,dist:11.5,color:0xe5b15c,orbit:.009,spin:-.001},
+      {key:'earth',symbol:'⊕',name:'الأرض',order:'الثالث',diameter:'12,742 كم',moons:'1',year:'365.25 يوماً',temp:'نحو 15°م كمعدل',fact:'الكوكب الوحيد المعروف بوجود حياة عليه.',size:1.12,dist:15,color:0x2474d8,orbit:.007,spin:.012},
+      {key:'mars',symbol:'♂',name:'المريخ',order:'الرابع',diameter:'6,779 كم',moons:'2',year:'687 يوماً أرضياً',temp:'نحو −63°م كمعدل',fact:'يسمى الكوكب الأحمر بسبب أكاسيد الحديد.',size:.83,dist:19,color:0xc9522b,orbit:.0056,spin:.011},
+      {key:'jupiter',symbol:'♃',name:'المشتري',order:'الخامس',diameter:'139,820 كم',moons:'أكثر من 90',year:'11.86 سنة أرضية',temp:'نحو −110°م',fact:'أكبر كواكب المجموعة الشمسية.',size:2.7,dist:25,color:0xc99a6b,orbit:.0033,spin:.023},
+      {key:'saturn',symbol:'♄',name:'زحل',order:'السادس',diameter:'116,460 كم',moons:'أكثر من 140',year:'29.5 سنة أرضية',temp:'نحو −140°م',fact:'يمتلك أوضح حلقات في المجموعة الشمسية.',size:2.25,dist:32,color:0xd8bd74,orbit:.0026,spin:.020},
+      {key:'uranus',symbol:'♅',name:'أورانوس',order:'السابع',diameter:'50,724 كم',moons:'27',year:'84 سنة أرضية',temp:'نحو −195°م',fact:'يدور تقريباً على جانبه بسبب ميل محوره الكبير.',size:1.65,dist:39,color:0x7ad7e2,orbit:.0019,spin:-.014},
+      {key:'neptune',symbol:'♆',name:'نبتون',order:'الثامن',diameter:'49,244 كم',moons:'14',year:'164.8 سنة أرضية',temp:'نحو −200°م',fact:'أبعد الكواكب وتوجد فيه رياح شديدة السرعة.',size:1.58,dist:46,color:0x3159d8,orbit:.0015,spin:.015}
+    ];
+
+    const bodies = new Map();
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+
+    function orbitLine(radius){
+      const pts=[];
+      for(let i=0;i<=180;i++){
+        const a=i/180*Math.PI*2;
+        pts.push(new THREE.Vector3(Math.cos(a)*radius,0,Math.sin(a)*radius));
+      }
+      const geo=new THREE.BufferGeometry().setFromPoints(pts);
+      return new THREE.Line(geo,new THREE.LineBasicMaterial({color:0x61d8ff,transparent:true,opacity:.34}));
+    }
+
+    data.forEach((p,idx)=>{
+      if(p.dist) system.add(orbitLine(p.dist));
+      const pivot=new THREE.Group();
+      system.add(pivot);
+      const geom=new THREE.SphereGeometry(p.size,48,32);
+      const mat=glowMaterial(p.color,p.key==='sun'?1.15:.08);
+      const mesh=new THREE.Mesh(geom,mat);
+      mesh.position.x=p.dist;
+      mesh.userData=p;
+      pivot.add(mesh);
+
+      if(p.key==='sun'){
+        const halo=new THREE.Mesh(new THREE.SphereGeometry(p.size*1.23,40,30),
+          new THREE.MeshBasicMaterial({color:0xffa516,transparent:true,opacity:.16,side:THREE.BackSide}));
+        mesh.add(halo);
+      }
+      if(p.key==='earth'){
+        const moonPivot=new THREE.Group();
+        mesh.add(moonPivot);
+        const moon=new THREE.Mesh(new THREE.SphereGeometry(.32,28,20),glowMaterial(0xcccccc,.03));
+        moon.position.x=2.05;
+        moon.userData={key:'moon',symbol:'☾',name:'القمر',order:'تابع للأرض',diameter:'3,474 كم',moons:'—',year:'27.3 يوماً حول الأرض',temp:'من −173 إلى 127°م',fact:'القمر الطبيعي الوحيد للأرض.',size:.32};
+        moonPivot.add(moon);
+        bodies.set('moon',{mesh:moon,pivot:moonPivot,data:moon.userData,orbitSpeed:.03});
+      }
+      if(p.key==='saturn'){
+        const ring=new THREE.Mesh(new THREE.RingGeometry(p.size*1.35,p.size*2.0,96),
+          new THREE.MeshBasicMaterial({color:0xdccda7,side:THREE.DoubleSide,transparent:true,opacity:.72}));
+        ring.rotation.x=Math.PI/2.35;
+        mesh.add(ring);
+      }
+
+      bodies.set(p.key,{mesh,pivot,data:p,orbitSpeed:p.orbit});
+    });
+
+    // شريط الأسماء
+    const bar=document.getElementById('planetBar');
+    [...data,{key:'moon',symbol:'☾',name:'القمر'}].forEach(p=>{
+      const b=document.createElement('button');
+      b.className='planet-chip';
+      b.textContent=`${p.symbol} ${p.name}`;
+      b.onclick=()=>focusBody(p.key);
+      b.dataset.key=p.key;
+      bar.appendChild(b);
+    });
+
+    function bodyWorldPos(obj){
+      const v=new THREE.Vector3();
+      obj.mesh.getWorldPosition(v);
+      return v;
+    }
+
+    let selected=null, cameraTween=null;
+    function focusBody(key){
+      const obj=bodies.get(key); if(!obj)return;
+      selected=key;
+      document.querySelectorAll('.planet-chip').forEach(c=>c.classList.toggle('active',c.dataset.key===key));
+      const pos=bodyWorldPos(obj);
+      const d=Math.max((obj.data.size||1)*5.2,5.5);
+      cameraTween={
+        from:camera.position.clone(),
+        to:pos.clone().add(new THREE.Vector3(d*.65,d*.42,d)),
+        targetFrom:controls.target.clone(),
+        targetTo:pos.clone(),
+        t:0
+      };
+      showInfo(obj.data);
+      speak(textFor(obj.data));
+    }
+
+    function textFor(p){
+      if(p.key==='sun') return 'الشمس هي نجم المجموعة الشمسية، تشكل أكثر من 99% من كتلة النظام الشمسي، وهي مصدر الضوء والحرارة لجميع الكواكب.';
+      return `${p.name}. ترتيبه ${p.order}. قطره ${p.diameter}. عدد الأقمار ${p.moons}. مدة دورانه حول الشمس ${p.year}. ${p.fact}`;
+    }
+
+    function speak(text){
+      if(!('speechSynthesis' in window)) return;
+      speechSynthesis.cancel();
+      const u=new SpeechSynthesisUtterance(text);
+      u.lang='ar-SA'; u.rate=.9; u.pitch=1;
+      const voices=speechSynthesis.getVoices();
+      const ar=voices.find(v=>v.lang?.startsWith('ar'));
+      if(ar)u.voice=ar;
+      speechSynthesis.speak(u);
+    }
+
+    function showInfo(p){
+      document.getElementById('infoName').textContent=`${p.symbol||''} ${p.name}`;
+      const entries=[
+        ['الترتيب',p.order],['القطر',p.diameter],['عدد الأقمار',p.moons],
+        ['الدوران حول الشمس',p.year],['الحرارة التقريبية',p.temp],['معلومة مميزة',p.fact]
+      ];
+      document.getElementById('infoGrid').innerHTML=entries.map(([a,b])=>`<div class="info-item"><b>${a}</b>${b}</div>`).join('');
+      document.getElementById('sunLayers').style.display=p.key==='sun'?'block':'none';
+      document.getElementById('infoPanel').style.display='block';
+      document.getElementById('speakBtn').onclick=()=>speak(textFor(p));
+    }
+    document.getElementById('closeInfo').onclick=()=>document.getElementById('infoPanel').style.display='none';
+
+    renderer.domElement.addEventListener('pointerdown',e=>{
+      pointer.x=(e.clientX/innerWidth)*2-1;
+      pointer.y=-(e.clientY/innerHeight)*2+1;
+      raycaster.setFromCamera(pointer,camera);
+      const meshes=[...bodies.values()].map(o=>o.mesh);
+      const hits=raycaster.intersectObjects(meshes,false);
+      if(hits[0]) focusBody(hits[0].object.userData.key);
+    });
+
+    document.getElementById('resetBtn').onclick=()=>{
+      selected=null;
+      cameraTween={
+        from:camera.position.clone(),to:new THREE.Vector3(0,28,58),
+        targetFrom:controls.target.clone(),targetTo:new THREE.Vector3(0,0,0),t:0
+      };
+      document.getElementById('infoPanel').style.display='none';
+      document.querySelectorAll('.planet-chip').forEach(c=>c.classList.remove('active'));
+    };
+
+    // موسيقى فضائية بسيطة مولدة محلياً
+    let audioCtx=null, musicNodes=[], musicOn=false;
+    function startMusic(){
+      audioCtx ||= new (window.AudioContext||window.webkitAudioContext)();
+      [110,164.81,220].forEach((f,i)=>{
+        const o=audioCtx.createOscillator(), g=audioCtx.createGain();
+        o.type='sine'; o.frequency.value=f;
+        g.gain.value=.018/(i+1);
+        o.connect(g).connect(audioCtx.destination); o.start();
+        musicNodes.push(o,g);
+      });
+      musicOn=true; musicBtn.textContent='♫ الموسيقى: تعمل';
+    }
+    function stopMusic(){
+      musicNodes.forEach(n=>{try{n.stop?.()}catch{}}); musicNodes=[]; musicOn=false;
+      musicBtn.textContent='♫ الموسيقى: متوقفة';
+    }
+    const musicBtn=document.getElementById('musicBtn');
+    musicBtn.onclick=()=>musicOn?stopMusic():startMusic();
+
+    // WebXR AR
+    const arButton=ARButton.createButton(renderer,{
+      requiredFeatures:['hit-test'],
+      optionalFeatures:['dom-overlay'],
+      domOverlay:{root:document.body}
+    });
+    arButton.className='btn primary';
+    arButton.textContent='📱 تشغيل الواقع المعزز';
+    document.getElementById('arSlot').appendChild(arButton);
+    renderer.xr.addEventListener('sessionstart',()=>{
+      scene.background=null;
+      system.scale.setScalar(.22);
+      system.position.set(0,-.35,-1.4);
+      document.getElementById('title').style.display='none';
+      document.getElementById('hint').textContent='أنت الآن في وضع الواقع المعزز. استخدم اللمس لتحريك المشهد.';
+    });
+    renderer.xr.addEventListener('sessionend',()=>{
+      scene.background=new THREE.Color(0x020510);
+      system.scale.setScalar(1); system.position.set(0,0,0);
+      document.getElementById('title').style.display='block';
+    });
+
+    // الاختبار
+    const questions=[
+      {q:'ما أقرب كوكب إلى الشمس؟',a:'عطارد',o:['الزهرة','عطارد','الأرض','المريخ']},
+      {q:'أي كوكب يسمى الكوكب الأحمر؟',a:'المريخ',o:['نبتون','المريخ','زحل','عطارد']},
+      {q:'أي كوكب هو الأكبر؟',a:'المشتري',o:['الأرض','زحل','المشتري','أورانوس']},
+      {q:'أي كوكب نعيش عليه؟',a:'الأرض',o:['الأرض','الزهرة','المريخ','عطارد']},
+      {q:'كم عدد كواكب المجموعة الشمسية؟',a:'8',o:['7','8','9','10']},
+      {q:'أي كوكب يمتلك حلقات واضحة؟',a:'زحل',o:['المشتري','زحل','نبتون','الأرض']},
+      {q:'أي نجم يقع في مركز المجموعة الشمسية؟',a:'الشمس',o:['الشمس','الشعرى','الأرض','القمر']},
+      {q:'ما الجرم الذي يدور حول الأرض؟',a:'القمر',o:['القمر','المريخ','عطارد','الشمس']}
+    ];
+    let qi=0,correct=0,wrong=0,tries=0;
+    const quiz=document.getElementById('quiz');
+    function beginQuiz(){qi=0;correct=0;wrong=0;tries=0;quiz.style.display='grid';scoreBox.style.display='none';quizPlay.style.display='block';renderQ()}
+    function renderQ(){
+      tries=0; feedback.textContent='';
+      progress.textContent=`السؤال ${qi+1} من ${questions.length}`;
+      question.textContent=questions[qi].q;
+      quizOptions.innerHTML='';
+      questions[qi].o.forEach(x=>{
+        const b=document.createElement('button'); b.className='option'; b.textContent=x;
+        b.onclick=()=>answer(b,x); quizOptions.appendChild(b);
+      });
+    }
+    function answer(btn,x){
+      const q=questions[qi]; tries++;
+      if(x===q.a){
+        btn.classList.add('correct'); correct++; feedback.textContent='أحسنت!';
+        celebrate(); beep(660,.12); navigator.vibrate?.(60); speak('أحسنت');
+        [...quizOptions.children].forEach(b=>b.disabled=true);
+        setTimeout(nextQ,900);
+      }else{
+        btn.classList.add('wrong'); wrong++; feedback.textContent='حاول مرة أخرى.';
+        beep(190,.14); navigator.vibrate?.([50,40,50]);
+        if(tries>=2){
+          [...quizOptions.children].forEach(b=>{b.disabled=true;if(b.textContent===q.a)b.classList.add('correct')});
+          feedback.textContent=`الإجابة الصحيحة: ${q.a}`;
+          setTimeout(nextQ,1200);
+        }
+      }
+    }
+    function nextQ(){qi++; qi<questions.length?renderQ():finishQuiz()}
+    function finishQuiz(){
+      quizPlay.style.display='none';scoreBox.style.display='block';
+      const pct=Math.round(correct/questions.length*100);
+      scoreText.innerHTML=`الإجابات الصحيحة: <b>${correct}</b><br>الإجابات الخاطئة: <b>${wrong}</b><br>النسبة: <b>${pct}%</b>`;
+      const n=Math.max(1,Math.round(pct/20));
+      rating.textContent='★'.repeat(n)+'☆'.repeat(5-n);
+    }
+    function celebrate(){
+      const box=document.getElementById('starsFx');
+      for(let i=0;i<24;i++){
+        const s=document.createElement('span');s.className='spark';s.textContent=i%3?'★':'✦';
+        s.style.left=(45+Math.random()*10)+'%';s.style.top=(48+Math.random()*8)+'%';
+        s.style.setProperty('--x',`${(Math.random()-.5)*420}px`);
+        s.style.setProperty('--y',`${(Math.random()-.5)*320}px`);
+        box.appendChild(s);setTimeout(()=>s.remove(),1400);
+      }
+    }
+    function beep(freq,d){
+      const a=new (window.AudioContext||window.webkitAudioContext)(),o=a.createOscillator(),g=a.createGain();
+      o.frequency.value=freq;o.connect(g).connect(a.destination);g.gain.value=.05;o.start();
+      g.gain.exponentialRampToValueAtTime(.001,a.currentTime+d);o.stop(a.currentTime+d);
+    }
+    quizBtn.onclick=beginQuiz; retryBtn.onclick=beginQuiz;
+    closeQuiz.onclick=()=>quiz.style.display='none';
+    closeScore.onclick=()=>quiz.style.display='none';
+
+    function animate(){
+      const t=performance.now()*.001;
+      bodies.forEach((o,key)=>{
+        if(o.pivot && key!=='sun' && key!=='moon') o.pivot.rotation.y+=o.orbitSpeed;
+        o.mesh.rotation.y+=o.data.spin||.008;
+      });
+      const moonObj=bodies.get('moon'); if(moonObj) moonObj.pivot.rotation.y+=moonObj.orbitSpeed;
+      stars.rotation.y=t*.004; galaxy.rotation.y=-t*.002;
+
+      if(cameraTween){
+        cameraTween.t=Math.min(1,cameraTween.t+.035);
+        const k=1-Math.pow(1-cameraTween.t,3);
+        camera.position.lerpVectors(cameraTween.from,cameraTween.to,k);
+        controls.target.lerpVectors(cameraTween.targetFrom,cameraTween.targetTo,k);
+        if(cameraTween.t>=1) cameraTween=null;
+      }
+      controls.update();
+      renderer.render(scene,camera);
+    }
+    renderer.setAnimationLoop(animate);
+
+    addEventListener('resize',()=>{
+      camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();
+      renderer.setSize(innerWidth,innerHeight);
+    });
+  </script>
+</body>
+</html>
